@@ -1,0 +1,1318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Phonics Sound Blending App</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg-canvas: #FFFFFF;
+      --ink-dark: #0F172A;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg-canvas);
+      color: var(--ink-dark);
+      font-family: "Comic Sans MS", "Comic Sans", cursive, sans-serif;
+      overflow: hidden;
+    }
+
+    /* Allow clean editing inside textarea */
+    textarea {
+      user-select: text;
+      touch-action: auto;
+      font-family: "Comic Sans MS", "Comic Sans", cursive, sans-serif;
+    }
+
+    /* Prevent inner SVGs from intercepting button clicks/taps */
+    button svg, button svg * {
+      pointer-events: none;
+    }
+
+    /* Blending stage locks touch scrolling for smooth dragging */
+    #view-blend {
+      touch-action: none;
+    }
+
+    /* Smooth letter glide transition when blending together */
+    .letter-tile {
+      transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+                  color 0.25s ease;
+      will-change: transform;
+    }
+
+    .letter-bounce {
+      animation: letterBounce 0.42s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    @keyframes letterBounce {
+      0% { transform: translateY(0) scale(1); }
+      45% { transform: translateY(-16px) scale(1.18); }
+      100% { transform: translateY(-6px) scale(1.08); }
+    }
+
+    .word-joined-pop {
+      animation: wordJoinedPop 0.65s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    @keyframes wordJoinedPop {
+      0% { transform: scale(1); }
+      45% { transform: scale(1.14); }
+      100% { transform: scale(1.04); }
+    }
+
+    /* Tactile Dot Styling & Pulse */
+    .phonics-dot {
+      transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1),
+                  background-color 0.22s ease,
+                  box-shadow 0.22s ease,
+                  opacity 0.35s ease;
+    }
+
+    .dot-target-pulse {
+      animation: targetPulse 1.45s ease-in-out infinite;
+    }
+
+    @keyframes targetPulse {
+      0%, 100% {
+        box-shadow: 0 0 0 0 var(--dot-glow, rgba(25, 130, 196, 0.45));
+      }
+      50% {
+        box-shadow: 0 0 0 14px rgba(25, 130, 196, 0);
+      }
+    }
+
+    /* HTML-layered Car Container (Guaranteed Visibility on All Browsers) */
+    #car-actor {
+      position: fixed;
+      left: 0;
+      top: 0;
+      width: 96px;
+      height: 58px;
+      z-index: 35;
+      pointer-events: auto;
+      cursor: grab;
+      will-change: transform, opacity;
+      touch-action: none;
+    }
+
+    #car-actor:active {
+      cursor: grabbing;
+    }
+
+    #car-visual {
+      width: 96px;
+      height: 58px;
+      transform-origin: center center;
+      transition: transform 0.14s ease-out;
+    }
+
+    .car-idle-float {
+      animation: carFloat 1.45s ease-in-out infinite;
+    }
+
+    @keyframes carFloat {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+
+    .car-start-ring {
+      position: absolute;
+      inset: -12px -14px;
+      border-radius: 9999px;
+      border: 3.5px dashed #FF924C;
+      pointer-events: none;
+      animation: startRingPulse 1.6s ease-in-out infinite;
+    }
+
+    @keyframes startRingPulse {
+      0%, 100% {
+        transform: scale(0.92);
+        opacity: 0.75;
+      }
+      50% {
+        transform: scale(1.12);
+        opacity: 0.18;
+      }
+    }
+
+    .car-hit-pop {
+      animation: carHitPop 0.34s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    @keyframes carHitPop {
+      0% { transform: scale(1); }
+      45% { transform: scale(1.24) translateY(-6px); }
+      100% { transform: scale(1); }
+    }
+
+    @keyframes wheelRotate {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    .wheel-spinning {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: wheelRotate 0.42s linear infinite;
+    }
+
+    /* Sparkle burst particles */
+    @keyframes sparkleFly {
+      0% {
+        opacity: 1;
+        transform: translate(0, 0) scale(1);
+      }
+      100% {
+        opacity: 0;
+        transform: translate(var(--tx), var(--ty)) scale(0.15);
+      }
+    }
+
+    .sparkle-particle {
+      animation: sparkleFly 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Flashing Summary Reveal Animation */
+    .flash-word-animate {
+      animation: flashWordEnter 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes flashWordEnter {
+      0% {
+        opacity: 0;
+        transform: scale(0.82) translateY(14px);
+      }
+      60% {
+        opacity: 1;
+        transform: scale(1.04) translateY(-2px);
+      }
+      100% {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+      }
+    }
+
+    /* Subtle scrollbar for word list textarea */
+    textarea::-webkit-scrollbar {
+      width: 6px;
+    }
+    textarea::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="relative w-screen h-screen bg-white overflow-hidden">
+
+  <!-- Top Utility Controls (Pure SVG Icons Only, Zero Text Labels) -->
+  <header class="fixed top-0 left-0 right-0 z-50 flex items-center justify-between p-4 sm:p-6 pointer-events-none">
+    <!-- Top Left: Back / Edit Word List -->
+    <div class="flex items-center gap-3 pointer-events-auto">
+      <button
+        id="btn-back"
+        type="button"
+        aria-label="Back"
+        class="hidden items-center justify-center w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-amber-400 hover:bg-amber-300 active:scale-95 text-white shadow-lg shadow-amber-400/30 transition-all cursor-pointer"
+      >
+        <svg class="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M19 12H5" />
+          <path d="M12 19l-7-7 7-7" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Top Right: Sound Toggle & Fullscreen Toggle -->
+    <div class="flex items-center gap-3 pointer-events-auto">
+      <button
+        id="btn-sound"
+        type="button"
+        aria-label="Sound"
+        class="flex items-center justify-center w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-sky-500 hover:bg-sky-400 active:scale-95 text-white shadow-lg shadow-sky-500/30 transition-all cursor-pointer"
+      >
+        <!-- Speaker On SVG -->
+        <svg id="icon-sound-on" class="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+        </svg>
+        <!-- Speaker Muted SVG -->
+        <svg id="icon-sound-off" class="hidden w-6 h-6 sm:w-7 sm:h-7 opacity-80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+          <line x1="23" y1="9" x2="17" y2="15" />
+          <line x1="17" y1="9" x2="23" y2="15" />
+        </svg>
+      </button>
+
+      <button
+        id="btn-fullscreen"
+        type="button"
+        aria-label="Fullscreen"
+        class="flex items-center justify-center w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-violet-500 hover:bg-violet-400 active:scale-95 text-white shadow-lg shadow-violet-500/30 transition-all cursor-pointer"
+      >
+        <!-- Enter Fullscreen SVG -->
+        <svg id="icon-fs-enter" class="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="15 3 21 3 21 9" />
+          <polyline points="9 21 3 21 3 15" />
+          <line x1="21" y1="3" x2="14" y2="10" />
+          <line x1="3" y1="21" x2="10" y2="14" />
+        </svg>
+        <!-- Exit Fullscreen SVG -->
+        <svg id="icon-fs-exit" class="hidden w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="4 14 10 14 10 20" />
+          <polyline points="20 10 14 10 14 4" />
+          <line x1="14" y1="10" x2="21" y2="3" />
+          <line x1="3" y1="21" x2="10" y2="14" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- VIEW 1: WORD LIST INPUT SCREEN -->
+  <main id="view-input" class="flex flex-col items-center justify-center w-full h-full px-6">
+    <div class="w-full max-w-md bg-white border-4 border-sky-200 focus-within:border-sky-400 rounded-3xl p-6 sm:p-8 shadow-xl shadow-sky-100/80 transition-colors">
+      <textarea
+        id="word-input"
+        rows="5"
+        spellcheck="false"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        class="w-full bg-transparent resize-none border-none outline-none text-center text-3xl sm:text-4xl font-bold tracking-wider text-slate-800 leading-relaxed"
+      >cat
+sun
+map
+frog
+ship</textarea>
+    </div>
+
+    <!-- Large Colorful Circular Play / Start Button (SVG Icon Only) -->
+    <div class="mt-8 flex items-center justify-center">
+      <button
+        id="btn-start"
+        type="button"
+        aria-label="Start"
+        class="flex items-center justify-center w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-white shadow-xl shadow-emerald-500/35 transition-all cursor-pointer"
+      >
+        <svg class="w-10 h-10 sm:w-12 sm:h-12 fill-current ml-1.5" viewBox="0 0 24 24">
+          <polygon points="6 4 20 12 6 20 6 4" />
+        </svg>
+      </button>
+    </div>
+  </main>
+
+  <!-- VIEW 2: INTERACTIVE CAR & DOT-TO-DOT PHONICS BLENDING STAGE -->
+  <section id="view-blend" class="hidden relative flex-col items-center justify-center w-full h-full">
+    <!-- Top Center Word Progress Dots -->
+    <div id="blend-progress" class="fixed top-6 sm:top-8 left-1/2 -translate-x-1/2 flex items-center gap-2.5 z-20"></div>
+
+    <!-- Full-Viewport SVG Layer for Dashed Road Tracks & Sparkle Bursts -->
+    <svg id="road-svg" class="fixed inset-0 w-full h-full pointer-events-none z-20">
+      <g id="road-completed-group"></g>
+      <line
+        id="road-live-line"
+        x1="0" y1="0" x2="0" y2="0"
+        stroke="#FF924C"
+        stroke-width="10"
+        stroke-dasharray="14 14"
+        stroke-linecap="round"
+        class="hidden opacity-90"
+      />
+      <g id="sparkle-group"></g>
+    </svg>
+
+    <!-- Draggable Multi-Color Car (Explicitly Sized 96x58px, Parked Before First Dot) -->
+    <div id="car-actor" class="hidden">
+      <div id="car-start-ring" class="car-start-ring"></div>
+      <div id="car-visual" class="car-idle-float">
+        <svg width="96" height="58" viewBox="0 0 96 58" fill="none" xmlns="http://www.w3.org/2000/svg" style="overflow: visible;">
+          <!-- Soft Ground Shadow -->
+          <ellipse cx="48" cy="53" rx="38" ry="5" fill="rgba(15, 23, 42, 0.14)" />
+          <!-- Rear Bumper / Spoiler (Golden Amber) -->
+          <rect x="4" y="26" width="12" height="14" rx="6" fill="#FFCA3A" stroke="#F59E0B" stroke-width="2" />
+          <!-- Car Cabin Roof (Bright Sky Blue) -->
+          <path d="M22 23 C27 8, 57 8, 64 23 Z" fill="#1982C4" stroke="#0F5C8C" stroke-width="2.2" />
+          <!-- Crisp White Windows -->
+          <path d="M28 22 C31 13, 41 13, 42 22 Z" fill="#FFFFFF" />
+          <path d="M46 22 C47 13, 56 13, 60 22 Z" fill="#FFFFFF" />
+          <!-- Main Car Body (Vibrant Coral Red) -->
+          <rect x="8" y="21" width="80" height="24" rx="12" fill="#FF595E" stroke="#D9383D" stroke-width="2.2" />
+          <!-- Sunny Tangerine Racing Stripe -->
+          <rect x="14" y="30" width="68" height="6" rx="3" fill="#FFCA3A" />
+          <!-- Glowing Headlight -->
+          <ellipse cx="85" cy="30" rx="4.5" ry="5.5" fill="#FEF08A" stroke="#F59E0B" stroke-width="1.6" />
+          <!-- Rear Wheel (Vivid Purple + White + Amber Hub) -->
+          <g id="wheel-rear">
+            <circle cx="27" cy="45" r="10.5" fill="#6A4C93" />
+            <circle cx="27" cy="45" r="5.2" fill="#FFFFFF" />
+            <circle cx="27" cy="45" r="2.2" fill="#FFCA3A" />
+          </g>
+          <!-- Front Wheel (Vivid Purple + White + Amber Hub) -->
+          <g id="wheel-front">
+            <circle cx="69" cy="45" r="10.5" fill="#6A4C93" />
+            <circle cx="69" cy="45" r="5.2" fill="#FFFFFF" />
+            <circle cx="69" cy="45" r="2.2" fill="#FFCA3A" />
+          </g>
+        </svg>
+      </div>
+    </div>
+
+    <!-- Central Stage: Spaced Letters & Matching Tactile Dots -->
+    <div id="stage-center" class="relative z-10 flex flex-col items-center justify-center w-full px-4">
+      <div id="letters-container" class="flex items-center justify-center"></div>
+      <div id="dots-container" class="flex items-center justify-center mt-10 sm:mt-14"></div>
+    </div>
+
+    <!-- Bottom Controls: Replay Current Word & Next Word Arrow (Pure SVG Icons) -->
+    <div class="fixed bottom-7 sm:bottom-9 left-1/2 -translate-x-1/2 flex items-center gap-5 z-30">
+      <button
+        id="btn-replay-word"
+        type="button"
+        aria-label="Replay Word"
+        class="flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-amber-400 hover:bg-amber-300 active:scale-95 text-white shadow-lg shadow-amber-400/30 transition-all cursor-pointer"
+      >
+        <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+          <path d="M3 3v5h5" />
+        </svg>
+      </button>
+
+      <button
+        id="btn-next-word"
+        type="button"
+        aria-label="Next Word"
+        class="hidden items-center justify-center w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-white shadow-xl shadow-emerald-500/35 transition-all cursor-pointer"
+      >
+        <svg class="w-8 h-8 sm:w-9 sm:h-9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5 12h14" />
+          <path d="M12 5l7 7-7 7" />
+        </svg>
+      </button>
+    </div>
+  </section>
+
+  <!-- VIEW 3: FLASHING SUMMARY STAGE -->
+  <section id="view-summary" class="hidden flex-col items-center justify-center w-full h-full px-6">
+    <!-- Top Progress Indicators -->
+    <div id="summary-progress" class="fixed top-6 sm:top-8 left-1/2 -translate-x-1/2 flex items-center gap-2.5 z-20"></div>
+
+    <!-- Large Centered Flashing Word Display -->
+    <div class="flex items-center justify-center flex-1 w-full">
+      <div
+        id="flash-word"
+        class="font-bold text-center select-none"
+        style="font-size: clamp(4.2rem, 16vw, 10rem); line-height: 1.15; letter-spacing: 0.18em; padding-left: 0.18em;"
+      ></div>
+    </div>
+
+    <!-- Bottom Pure-SVG Action Controls -->
+    <div class="fixed bottom-8 sm:bottom-10 left-1/2 -translate-x-1/2 flex items-center gap-5 sm:gap-6 z-20">
+      <!-- Replay Flash Cycle -->
+      <button
+        id="btn-summary-replay"
+        type="button"
+        aria-label="Replay Flash"
+        class="flex items-center justify-center w-16 h-16 sm:w-18 sm:h-18 rounded-full bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-white shadow-lg shadow-emerald-500/30 transition-all cursor-pointer"
+      >
+        <svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="5 3 19 12 5 21 5 3" fill="currentColor" />
+        </svg>
+      </button>
+
+      <!-- Restart All Words from Beginning -->
+      <button
+        id="btn-summary-restart"
+        type="button"
+        aria-label="Restart All"
+        class="flex items-center justify-center w-16 h-16 sm:w-18 sm:h-18 rounded-full bg-rose-500 hover:bg-rose-400 active:scale-95 text-white shadow-lg shadow-rose-500/30 transition-all cursor-pointer"
+      >
+        <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+          <path d="M3 3v5h5" />
+        </svg>
+      </button>
+
+      <!-- Edit Word List -->
+      <button
+        id="btn-summary-edit"
+        type="button"
+        aria-label="Edit Words"
+        class="flex items-center justify-center w-16 h-16 sm:w-18 sm:h-18 rounded-full bg-amber-400 hover:bg-amber-300 active:scale-95 text-white shadow-lg shadow-amber-400/30 transition-all cursor-pointer"
+      >
+        <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 20h9" />
+          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+        </svg>
+      </button>
+    </div>
+  </section>
+
+  <script>
+    /**
+     * Bright Multi-Color Palette (High contrast on crisp #FFFFFF background)
+     */
+    const PALETTE = [
+      '#FF595E', // Coral Red
+      '#1982C4', // Sky Blue
+      '#8AC926', // Leaf Green
+      '#FF924C', // Tangerine
+      '#6A4C93', // Vivid Purple
+      '#FF6B9D', // Candy Pink
+      '#F59E0B'  // Golden Amber
+    ];
+
+    function colorAt(idx) {
+      return PALETTE[idx % PALETTE.length];
+    }
+
+    /**
+     * Web Audio API Sound Effects Synthesizer
+     * Safely guarded against autoplay/sandbox restrictions.
+     */
+    class PhonicsAudio {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.dragOsc = null;
+        this.dragGain = null;
+      }
+
+      unlock() {
+        try {
+          if (!this.ctx) {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (AudioContextClass) {
+              this.ctx = new AudioContextClass();
+            }
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        } catch (_) {}
+      }
+
+      toggleMute() {
+        this.muted = !this.muted;
+        if (this.muted) this.stopDrag();
+        return this.muted;
+      }
+
+      playDotTone(stepIndex) {
+        if (this.muted) return;
+        try {
+          this.unlock();
+          if (!this.ctx) return;
+
+          const now = this.ctx.currentTime;
+          const notes = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25];
+          const freq = notes[stepIndex % notes.length];
+
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq * 0.94, now);
+          osc.frequency.exponentialRampToValueAtTime(freq, now + 0.06);
+
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.24, now + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.32);
+        } catch (_) {}
+      }
+
+      startDrag(stepIndex) {
+        if (this.muted) return;
+        try {
+          this.unlock();
+          if (!this.ctx) return;
+          this.stopDrag();
+
+          const now = this.ctx.currentTime;
+          const notes = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25];
+          const base = notes[stepIndex % notes.length];
+
+          this.dragOsc = this.ctx.createOscillator();
+          this.dragGain = this.ctx.createGain();
+          this.dragOsc.type = 'triangle';
+          this.dragOsc.frequency.setValueAtTime(base, now);
+
+          this.dragGain.gain.setValueAtTime(0.001, now);
+          this.dragGain.gain.linearRampToValueAtTime(0.05, now + 0.05);
+
+          this.dragOsc.connect(this.dragGain);
+          this.dragGain.connect(this.ctx.destination);
+          this.dragOsc.start(now);
+        } catch (_) {}
+      }
+
+      updateDrag(ratio) {
+        if (!this.dragOsc || !this.ctx || this.muted) return;
+        try {
+          const now = this.ctx.currentTime;
+          const base = this.dragOsc.frequency.value;
+          this.dragOsc.frequency.setTargetAtTime(base * (1 + ratio * 0.07), now, 0.05);
+        } catch (_) {}
+      }
+
+      stopDrag() {
+        if (this.dragOsc && this.dragGain && this.ctx) {
+          try {
+            const now = this.ctx.currentTime;
+            this.dragGain.gain.setTargetAtTime(0.0001, now, 0.02);
+            this.dragOsc.stop(now + 0.06);
+          } catch (_) {}
+        }
+        this.dragOsc = null;
+        this.dragGain = null;
+      }
+
+      playCelebrationChime() {
+        if (this.muted) return;
+        try {
+          this.unlock();
+          if (!this.ctx) return;
+
+          const now = this.ctx.currentTime;
+
+          // Tactile bubble pop
+          const pop = this.ctx.createOscillator();
+          const popGain = this.ctx.createGain();
+          pop.type = 'sine';
+          pop.frequency.setValueAtTime(340, now);
+          pop.frequency.exponentialRampToValueAtTime(900, now + 0.09);
+
+          popGain.gain.setValueAtTime(0.28, now);
+          popGain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+          pop.connect(popGain);
+          popGain.connect(this.ctx.destination);
+          pop.start(now);
+          pop.stop(now + 0.12);
+
+          // Bright major triad arpeggio
+          [523.25, 659.25, 783.99, 1046.50].forEach((freq, i) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now + 0.05 + i * 0.045);
+
+            gain.gain.setValueAtTime(0.001, now + 0.05 + i * 0.045);
+            gain.gain.linearRampToValueAtTime(0.14, now + 0.08 + i * 0.045);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.48 + i * 0.045);
+
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + 0.05 + i * 0.045);
+            osc.stop(now + 0.52 + i * 0.045);
+          });
+        } catch (_) {}
+      }
+
+      playFlashBeat(isLast) {
+        if (this.muted) return;
+        try {
+          this.unlock();
+          if (!this.ctx) return;
+
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(isLast ? 659.25 : 493.88, now);
+          osc.frequency.exponentialRampToValueAtTime(isLast ? 783.99 : 523.25, now + 0.08);
+
+          gain.gain.setValueAtTime(0.18, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.26);
+        } catch (_) {}
+      }
+    }
+
+    const audio = new PhonicsAudio();
+
+    // Application State
+    const app = {
+      words: [],
+      wordIndex: 0,
+      connectedCount: 0,
+      dragging: false,
+      blended: false,
+      dotPoints: [],
+      startParkPoint: null,
+      flashInterval: null,
+      flashIndex: 0
+    };
+
+    // DOM References
+    const viewInput = document.getElementById('view-input');
+    const viewBlend = document.getElementById('view-blend');
+    const viewSummary = document.getElementById('view-summary');
+
+    const wordInput = document.getElementById('word-input');
+    const btnStart = document.getElementById('btn-start');
+    const btnBack = document.getElementById('btn-back');
+    const btnSound = document.getElementById('btn-sound');
+    const btnFullscreen = document.getElementById('btn-fullscreen');
+
+    const iconSoundOn = document.getElementById('icon-sound-on');
+    const iconSoundOff = document.getElementById('icon-sound-off');
+    const iconFsEnter = document.getElementById('icon-fs-enter');
+    const iconFsExit = document.getElementById('icon-fs-exit');
+
+    const blendProgress = document.getElementById('blend-progress');
+    const lettersContainer = document.getElementById('letters-container');
+    const dotsContainer = document.getElementById('dots-container');
+    const roadCompletedGroup = document.getElementById('road-completed-group');
+    const roadLiveLine = document.getElementById('road-live-line');
+    const sparkleGroup = document.getElementById('sparkle-group');
+
+    const carActor = document.getElementById('car-actor');
+    const carStartRing = document.getElementById('car-start-ring');
+    const carVisual = document.getElementById('car-visual');
+    const wheelRear = document.getElementById('wheel-rear');
+    const wheelFront = document.getElementById('wheel-front');
+
+    const btnReplayWord = document.getElementById('btn-replay-word');
+    const btnNextWord = document.getElementById('btn-next-word');
+
+    const summaryProgress = document.getElementById('summary-progress');
+    const flashWord = document.getElementById('flash-word');
+    const btnSummaryReplay = document.getElementById('btn-summary-replay');
+    const btnSummaryRestart = document.getElementById('btn-summary-restart');
+    const btnSummaryEdit = document.getElementById('btn-summary-edit');
+
+    // Parse word list from textarea
+    function getWordList() {
+      const list = wordInput.value
+        .split(/[\s,]+/)
+        .map(w => w.replace(/[^a-zA-Z'-]/g, '').trim())
+        .filter(Boolean);
+      return list.length > 0 ? list : ['cat', 'sun', 'map', 'frog', 'ship'];
+    }
+
+    // Switch between views cleanly
+    function switchView(target) {
+      clearInterval(app.flashInterval);
+      audio.stopDrag();
+
+      [viewInput, viewBlend, viewSummary].forEach(v => {
+        v.classList.add('hidden');
+        v.classList.remove('flex');
+      });
+
+      if (target === 'input') {
+        viewInput.classList.remove('hidden');
+        viewInput.classList.add('flex');
+        btnBack.classList.add('hidden');
+        btnBack.classList.remove('flex');
+        carActor.classList.add('hidden');
+      } else if (target === 'blend') {
+        viewBlend.classList.remove('hidden');
+        viewBlend.classList.add('flex');
+        btnBack.classList.remove('hidden');
+        btnBack.classList.add('flex');
+      } else if (target === 'summary') {
+        viewSummary.classList.remove('hidden');
+        viewSummary.classList.add('flex');
+        btnBack.classList.remove('hidden');
+        btnBack.classList.add('flex');
+        carActor.classList.add('hidden');
+      }
+    }
+
+    // Render top progress pills
+    function renderProgressPills(container, total, activeIndex) {
+      container.innerHTML = '';
+      for (let i = 0; i < total; i++) {
+        const pill = document.createElement('div');
+        const c = colorAt(i);
+        pill.className = 'rounded-full transition-all duration-300';
+        if (i < activeIndex) {
+          pill.style.width = '12px';
+          pill.style.height = '12px';
+          pill.style.backgroundColor = c;
+        } else if (i === activeIndex) {
+          pill.style.width = '26px';
+          pill.style.height = '12px';
+          pill.style.backgroundColor = c;
+        } else {
+          pill.style.width = '12px';
+          pill.style.height = '12px';
+          pill.style.backgroundColor = '#E2E8F0';
+        }
+        container.appendChild(pill);
+      }
+    }
+
+    // Car Positioning & Animation Helpers (96x58px HTML overlay centered at x, y)
+    function setCarPosition(x, y, tiltDeg = 0) {
+      carActor.classList.remove('hidden');
+      carActor.style.opacity = '1';
+      carActor.style.transition = 'none';
+      carActor.style.transform = `translate3d(${Math.round(x - 48)}px, ${Math.round(y - 34)}px, 0)`;
+      carVisual.style.transform = `rotate(${tiltDeg.toFixed(1)}deg)`;
+    }
+
+    function setWheelsSpinning(spinning) {
+      if (spinning) {
+        wheelRear.classList.add('wheel-spinning');
+        wheelFront.classList.add('wheel-spinning');
+      } else {
+        wheelRear.classList.remove('wheel-spinning');
+        wheelFront.classList.remove('wheel-spinning');
+      }
+    }
+
+    function triggerCarPop() {
+      carVisual.classList.remove('car-hit-pop');
+      void carVisual.offsetWidth;
+      carVisual.classList.add('car-hit-pop');
+    }
+
+    function zoomCarOffRight(fromX, fromY) {
+      setWheelsSpinning(true);
+      carStartRing.classList.add('hidden');
+      const exitX = window.innerWidth + 140;
+      carActor.style.transition = 'transform 0.65s cubic-bezier(0.32, 0, 0.67, 1), opacity 0.45s ease 0.2s';
+      carActor.style.transform = `translate3d(${exitX}px, ${Math.round(fromY - 40)}px, 0)`;
+      carVisual.style.transform = 'rotate(-6deg) scale(1.06)';
+      carActor.style.opacity = '0';
+      setTimeout(() => {
+        carActor.classList.add('hidden');
+        setWheelsSpinning(false);
+      }, 680);
+    }
+
+    // Spawn colorful sparkle particles when car connects a dot
+    function emitSparkles(cx, cy, color) {
+      const count = 8;
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count;
+        const dist = 30 + Math.random() * 20;
+        const tx = Math.cos(angle) * dist;
+        const ty = Math.sin(angle) * dist;
+
+        const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        circle.setAttribute('cx', cx);
+        circle.setAttribute('cy', cy);
+        circle.setAttribute('r', '5.5');
+        circle.setAttribute('fill', i % 2 === 0 ? color : colorAt(i + 2));
+        circle.style.setProperty('--tx', `${tx}px`);
+        circle.style.setProperty('--ty', `${ty}px`);
+        circle.classList.add('sparkle-particle');
+        sparkleGroup.appendChild(circle);
+
+        setTimeout(() => {
+          if (circle.parentNode) circle.parentNode.removeChild(circle);
+        }, 600);
+      }
+    }
+
+    // Append dashed road segment between two points
+    function drawRoadSegment(x1, y1, x2, y2, color) {
+      const seg = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      seg.setAttribute('x1', x1);
+      seg.setAttribute('y1', y1);
+      seg.setAttribute('x2', x2);
+      seg.setAttribute('y2', y2);
+      seg.setAttribute('stroke', color);
+      seg.setAttribute('stroke-width', '10');
+      seg.setAttribute('stroke-dasharray', '14 14');
+      seg.setAttribute('stroke-linecap', 'round');
+      roadCompletedGroup.appendChild(seg);
+    }
+
+    // Load a word onto the interactive blending stage
+    function loadBlendWord(idx) {
+      app.wordIndex = idx;
+      app.connectedCount = 0;
+      app.dragging = false;
+      app.blended = false;
+      app.dotPoints = [];
+      app.startParkPoint = null;
+
+      const word = app.words[idx];
+      const chars = Array.from(word);
+      const len = chars.length;
+
+      renderProgressPills(blendProgress, app.words.length, idx);
+
+      // Reset road & action buttons
+      roadCompletedGroup.innerHTML = '';
+      roadCompletedGroup.style.transition = 'none';
+      roadCompletedGroup.style.opacity = '1';
+      sparkleGroup.innerHTML = '';
+      roadLiveLine.classList.add('hidden');
+
+      btnNextWord.classList.add('hidden');
+      btnNextWord.classList.remove('flex');
+
+      // Responsive layout math reserving comfortable left space for the starting car
+      const vw = window.innerWidth;
+      const carReserve = Math.min(124, Math.max(88, vw * 0.14));
+      const availableWidth = Math.min(vw - carReserve - 36, 880);
+      const slotWidth = Math.min(132, Math.max(54, Math.floor(availableWidth / len)));
+      const fontSize = Math.min(116, Math.max(46, Math.floor(slotWidth * 0.85)));
+      const dotSize = Math.min(34, Math.max(24, Math.floor(slotWidth * 0.28)));
+
+      // Shift letter/dot rows right slightly so car + word sit balanced across screen
+      const shiftX = Math.round(carReserve * 0.45);
+      lettersContainer.style.transform = `translateX(${shiftX}px)`;
+      dotsContainer.style.transform = `translateX(${shiftX}px)`;
+      lettersContainer.classList.remove('word-joined-pop');
+
+      lettersContainer.innerHTML = '';
+      dotsContainer.innerHTML = '';
+
+      chars.forEach((ch, i) => {
+        const color = colorAt(i);
+
+        // Spaced Letter Tile
+        const letterDiv = document.createElement('div');
+        letterDiv.textContent = ch;
+        letterDiv.className = 'letter-tile flex items-center justify-center font-bold select-none';
+        letterDiv.style.width = `${slotWidth}px`;
+        letterDiv.style.fontSize = `${fontSize}px`;
+        letterDiv.style.lineHeight = '1.1';
+        letterDiv.style.color = color;
+        lettersContainer.appendChild(letterDiv);
+
+        // Tactile Dot Slot
+        const dotSlot = document.createElement('div');
+        dotSlot.className = 'flex items-center justify-center';
+        dotSlot.style.width = `${slotWidth}px`;
+        dotSlot.style.height = `${Math.max(58, dotSize * 2)}px`;
+
+        const dotEl = document.createElement('div');
+        dotEl.className = 'phonics-dot rounded-full shadow-sm';
+        dotEl.style.width = `${dotSize}px`;
+        dotEl.style.height = `${dotSize}px`;
+        dotEl.style.backgroundColor = '#F1F5F9';
+        dotEl.style.border = `4px solid ${color}`;
+        dotEl.style.setProperty('--dot-glow', `${color}55`);
+
+        dotSlot.appendChild(dotEl);
+        dotsContainer.appendChild(dotSlot);
+      });
+
+      // Measure dot coordinates and park the multi-color car to the left of the first dot
+      requestAnimationFrame(() => {
+        updateGeometryAndParkCar();
+      });
+    }
+
+    function updateGeometryAndParkCar() {
+      const dotEls = dotsContainer.querySelectorAll('.phonics-dot');
+      app.dotPoints = Array.from(dotEls).map(el => {
+        const rect = el.getBoundingClientRect();
+        return {
+          x: rect.left + rect.width / 2,
+          y: rect.top + rect.height / 2
+        };
+      });
+
+      if (app.dotPoints.length > 0) {
+        const firstDot = app.dotPoints[0];
+        const step = app.dotPoints.length > 1
+          ? (app.dotPoints[1].x - firstDot.x)
+          : 105;
+        const parkOffset = Math.min(110, Math.max(74, step * 0.88));
+        app.startParkPoint = {
+          x: Math.max(58, firstDot.x - parkOffset),
+          y: firstDot.y
+        };
+      }
+
+      if (!app.blended && app.connectedCount === 0 && app.startParkPoint) {
+        carVisual.classList.add('car-idle-float');
+        carStartRing.classList.remove('hidden');
+        setWheelsSpinning(false);
+        setCarPosition(app.startParkPoint.x, app.startParkPoint.y, 0);
+      }
+    }
+
+    // Connect dot i as the car drives across it
+    function connectDotAt(i) {
+      const letterEls = lettersContainer.querySelectorAll('.letter-tile');
+      const dotEls = dotsContainer.querySelectorAll('.phonics-dot');
+      const color = colorAt(i);
+
+      if (i === 0 && app.startParkPoint && app.dotPoints[0]) {
+        drawRoadSegment(
+          app.startParkPoint.x,
+          app.startParkPoint.y,
+          app.dotPoints[0].x,
+          app.dotPoints[0].y,
+          color
+        );
+      } else if (i > 0 && app.dotPoints[i - 1] && app.dotPoints[i]) {
+        drawRoadSegment(
+          app.dotPoints[i - 1].x,
+          app.dotPoints[i - 1].y,
+          app.dotPoints[i].x,
+          app.dotPoints[i].y,
+          colorAt(i - 1)
+        );
+      }
+
+      if (app.dotPoints[i]) {
+        triggerCarPop();
+        emitSparkles(app.dotPoints[i].x, app.dotPoints[i].y, color);
+      }
+
+      // Bounce letter above dot
+      const letter = letterEls[i];
+      letter.classList.remove('letter-bounce');
+      void letter.offsetWidth;
+      letter.classList.add('letter-bounce');
+
+      // Fill and scale connected dot
+      const dot = dotEls[i];
+      dot.classList.remove('dot-target-pulse');
+      dot.style.backgroundColor = color;
+      dot.style.boxShadow = `0 4px 16px ${color}66`;
+      dot.style.transform = 'scale(1.26)';
+
+      // Highlight next target dot
+      if (i + 1 < dotEls.length) {
+        const nextColor = colorAt(i + 1);
+        dotEls[i + 1].classList.add('dot-target-pulse');
+        dotEls[i + 1].style.boxShadow = `0 0 0 6px ${nextColor}28`;
+      }
+
+      roadLiveLine.setAttribute('stroke', color);
+      app.connectedCount = i + 1;
+
+      audio.playDotTone(i);
+      audio.startDrag(i);
+
+      if (app.connectedCount === dotEls.length) {
+        finishWordBlending();
+      }
+    }
+
+    // Blend letters closer together with airy spacing & celebratory chime
+    function finishWordBlending() {
+      if (app.blended) return;
+      app.blended = true;
+      app.dragging = false;
+      roadLiveLine.classList.add('hidden');
+      audio.stopDrag();
+      audio.playCelebrationChime();
+
+      const lastPt = app.dotPoints[app.dotPoints.length - 1];
+      if (lastPt) {
+        zoomCarOffRight(lastPt.x, lastPt.y);
+      } else {
+        carActor.classList.add('hidden');
+      }
+
+      const letterEls = Array.from(lettersContainer.querySelectorAll('.letter-tile'));
+      const dotEls = Array.from(dotsContainer.querySelectorAll('.phonics-dot'));
+      const len = letterEls.length;
+
+      // Fade out dots and dashed road track
+      dotEls.forEach(d => {
+        d.style.opacity = '0';
+        d.style.transform = 'scale(0.25)';
+      });
+      roadCompletedGroup.style.transition = 'opacity 0.35s ease';
+      roadCompletedGroup.style.opacity = '0';
+
+      // Move letters closer together while preserving generous, airy spacing (0.82 * fontSize)
+      const fontSize = parseFloat(letterEls[0].style.fontSize);
+      const airySpacing = fontSize * 0.82;
+      const midIdx = (len - 1) / 2;
+
+      letterEls.forEach((el, idx) => {
+        el.classList.remove('letter-bounce');
+        const rect = el.getBoundingClientRect();
+        const currentCenterX = rect.left + rect.width / 2;
+        const targetCenterX = window.innerWidth / 2 + (idx - midIdx) * airySpacing;
+        const deltaX = targetCenterX - currentCenterX;
+        el.style.transform = `translateX(${deltaX}px)`;
+      });
+
+      setTimeout(() => {
+        lettersContainer.classList.add('word-joined-pop');
+      }, 520);
+
+      // Reveal pure-SVG Next Arrow button after word joins
+      setTimeout(() => {
+        btnNextWord.classList.remove('hidden');
+        btnNextWord.classList.add('flex');
+      }, 650);
+    }
+
+    // Pointer / Touch Drag Handlers
+    function extractCoords(e) {
+      if (e.touches && e.touches.length > 0) {
+        return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      }
+      return { x: e.clientX, y: e.clientY };
+    }
+
+    function onStagePointerDown(e) {
+      if (viewBlend.classList.contains('hidden') || app.blended) return;
+
+      const { x, y } = extractCoords(e);
+      if (typeof x !== 'number' || typeof y !== 'number') return;
+
+      const anchor = app.connectedCount === 0
+        ? app.startParkPoint
+        : app.dotPoints[app.connectedCount - 1];
+      if (!anchor) return;
+
+      const dist = Math.hypot(x - anchor.x, y - anchor.y);
+      const grabRadius = Math.max(64, Math.min(90, window.innerWidth * 0.1));
+
+      if (dist <= grabRadius) {
+        app.dragging = true;
+        carVisual.classList.remove('car-idle-float');
+        carStartRing.classList.add('hidden');
+        setWheelsSpinning(true);
+        triggerCarPop();
+
+        const dotEls = dotsContainer.querySelectorAll('.phonics-dot');
+        if (app.connectedCount === 0 && dotEls[0]) {
+          const c0 = colorAt(0);
+          dotEls[0].classList.add('dot-target-pulse');
+          dotEls[0].style.boxShadow = `0 0 0 6px ${c0}28`;
+          roadLiveLine.setAttribute('stroke', c0);
+        }
+
+        audio.startDrag(Math.max(0, app.connectedCount - 1));
+
+        roadLiveLine.setAttribute('x1', anchor.x);
+        roadLiveLine.setAttribute('y1', anchor.y);
+        roadLiveLine.setAttribute('x2', x);
+        roadLiveLine.setAttribute('y2', y);
+        roadLiveLine.classList.remove('hidden');
+        setCarPosition(x, y, 0);
+      }
+    }
+
+    function onStagePointerMove(e) {
+      if (!app.dragging || app.blended) return;
+
+      const { x, y } = extractCoords(e);
+      if (typeof x !== 'number' || typeof y !== 'number') return;
+
+      const anchor = app.connectedCount === 0
+        ? app.startParkPoint
+        : app.dotPoints[app.connectedCount - 1];
+      if (!anchor) return;
+
+      roadLiveLine.setAttribute('x1', anchor.x);
+      roadLiveLine.setAttribute('y1', anchor.y);
+      roadLiveLine.setAttribute('x2', x);
+      roadLiveLine.setAttribute('y2', y);
+
+      const dx = x - anchor.x;
+      const dy = y - anchor.y;
+      const tilt = Math.atan2(dy, Math.max(Math.abs(dx), 28)) * (180 / Math.PI) * 0.55;
+      setCarPosition(x, y, tilt);
+
+      const targetIdx = app.connectedCount;
+      const targetPt = app.dotPoints[targetIdx];
+      if (!targetPt) return;
+
+      const span = Math.max(1, Math.hypot(targetPt.x - anchor.x, targetPt.y - anchor.y));
+      const distToTarget = Math.hypot(x - targetPt.x, y - targetPt.y);
+      const ratio = Math.max(0, Math.min(1, 1 - distToTarget / span));
+      audio.updateDrag(ratio);
+
+      const snapRadius = Math.max(48, Math.min(72, window.innerWidth * 0.085));
+      if (distToTarget <= snapRadius) {
+        connectDotAt(targetIdx);
+        if (!app.blended) {
+          roadLiveLine.setAttribute('x1', targetPt.x);
+          roadLiveLine.setAttribute('y1', targetPt.y);
+        }
+      }
+    }
+
+    function onStagePointerUp() {
+      if (!app.dragging) return;
+      app.dragging = false;
+      roadLiveLine.classList.add('hidden');
+      setWheelsSpinning(false);
+      audio.stopDrag();
+
+      if (!app.blended) {
+        if (app.connectedCount === 0 && app.startParkPoint) {
+          const dotEls = dotsContainer.querySelectorAll('.phonics-dot');
+          if (dotEls[0]) {
+            dotEls[0].classList.remove('dot-target-pulse');
+            dotEls[0].style.boxShadow = '';
+          }
+          carVisual.classList.add('car-idle-float');
+          carStartRing.classList.remove('hidden');
+          setCarPosition(app.startParkPoint.x, app.startParkPoint.y, 0);
+        } else {
+          const lastConnected = app.dotPoints[app.connectedCount - 1];
+          if (lastConnected) {
+            carVisual.classList.add('car-idle-float');
+            setCarPosition(lastConnected.x, lastConnected.y, 0);
+          }
+        }
+      }
+    }
+
+    // Flashing Summary Mode
+    function startSummaryFlash() {
+      switchView('summary');
+      clearInterval(app.flashInterval);
+      app.flashIndex = 0;
+
+      const showNextFlashWord = () => {
+        const idx = app.flashIndex;
+        const word = app.words[idx];
+        const isFinal = idx === app.words.length - 1;
+
+        renderProgressPills(summaryProgress, app.words.length, idx);
+
+        flashWord.classList.remove('flash-word-animate');
+        void flashWord.offsetWidth;
+        flashWord.textContent = word;
+        flashWord.style.color = colorAt(idx);
+        flashWord.classList.add('flash-word-animate');
+
+        audio.playFlashBeat(isFinal);
+
+        if (isFinal) {
+          clearInterval(app.flashInterval);
+        } else {
+          app.flashIndex++;
+        }
+      };
+
+      showNextFlashWord();
+      if (app.words.length > 1) {
+        app.flashInterval = setInterval(showNextFlashWord, 1300);
+      }
+    }
+
+    // Primary Navigation Actions
+    btnStart.addEventListener('click', () => {
+      audio.unlock();
+      app.words = getWordList();
+      switchView('blend');
+      loadBlendWord(0);
+    });
+
+    btnBack.addEventListener('click', () => {
+      switchView('input');
+    });
+
+    btnReplayWord.addEventListener('click', () => {
+      loadBlendWord(app.wordIndex);
+    });
+
+    btnNextWord.addEventListener('click', () => {
+      if (app.wordIndex + 1 < app.words.length) {
+        loadBlendWord(app.wordIndex + 1);
+      } else {
+        startSummaryFlash();
+      }
+    });
+
+    btnSummaryReplay.addEventListener('click', () => {
+      startSummaryFlash();
+    });
+
+    btnSummaryRestart.addEventListener('click', () => {
+      switchView('blend');
+      loadBlendWord(0);
+    });
+
+    btnSummaryEdit.addEventListener('click', () => {
+      switchView('input');
+    });
+
+    // Sound Toggle Button
+    btnSound.addEventListener('click', () => {
+      const muted = audio.toggleMute();
+      if (muted) {
+        iconSoundOn.classList.add('hidden');
+        iconSoundOff.classList.remove('hidden');
+        btnSound.classList.remove('bg-sky-500', 'hover:bg-sky-400', 'shadow-sky-500/30');
+        btnSound.classList.add('bg-slate-300', 'hover:bg-slate-400', 'shadow-slate-300/30');
+      } else {
+        iconSoundOff.classList.add('hidden');
+        iconSoundOn.classList.remove('hidden');
+        btnSound.classList.remove('bg-slate-300', 'hover:bg-slate-400', 'shadow-slate-300/30');
+        btnSound.classList.add('bg-sky-500', 'hover:bg-sky-400', 'shadow-sky-500/30');
+        audio.playDotTone(2);
+      }
+    });
+
+    // Fullscreen Toggle Button
+    function syncFullscreenIcon() {
+      const fsActive = !!(document.fullscreenElement || document.webkitFullscreenElement);
+      if (fsActive) {
+        iconFsEnter.classList.add('hidden');
+        iconFsExit.classList.remove('hidden');
+      } else {
+        iconFsExit.classList.add('hidden');
+        iconFsEnter.classList.remove('hidden');
+      }
+    }
+
+    btnFullscreen.addEventListener('click', async () => {
+      try {
+        const fsActive = !!(document.fullscreenElement || document.webkitFullscreenElement);
+        if (!fsActive) {
+          const el = document.documentElement;
+          if (el.requestFullscreen) {
+            await el.requestFullscreen();
+          } else if (el.webkitRequestFullscreen) {
+            await el.webkitRequestFullscreen();
+          }
+        } else {
+          if (document.exitFullscreen) {
+            await document.exitFullscreen();
+          } else if (document.webkitExitFullscreen) {
+            await document.webkitExitFullscreen();
+          }
+        }
+      } catch (_) {}
+      syncFullscreenIcon();
+    });
+
+    document.addEventListener('fullscreenchange', syncFullscreenIcon);
+    document.addEventListener('webkitfullscreenchange', syncFullscreenIcon);
+
+    // Global Pointer Events for Smooth Dragging Across Screen
+    window.addEventListener('pointerdown', onStagePointerDown);
+    window.addEventListener('pointermove', onStagePointerMove);
+    window.addEventListener('pointerup', onStagePointerUp);
+    window.addEventListener('pointercancel', onStagePointerUp);
+
+    // Re-align stage geometry on window resize or device rotation
+    window.addEventListener('resize', () => {
+      if (!viewBlend.classList.contains('hidden') && !app.blended) {
+        loadBlendWord(app.wordIndex);
+      }
+    });
+  </script>
+</body>
+</html>
